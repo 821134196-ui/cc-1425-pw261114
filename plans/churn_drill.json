@@ -1,0 +1,48 @@
+{
+  "name": "churn_drill",
+  "run_dir": "runs/churn_drill",
+  "rollback_strategy": "unified",
+  "services": [
+    {"name": "db",   "port": 18201, "deps": []},
+    {"name": "app",  "port": 18202, "deps": ["db"]},
+    {"name": "edge", "port": 18203, "deps": ["app"]}
+  ],
+  "phases": [
+    {
+      "name": "c1_latency_steps",
+      "actions": [
+        {"type": "latency", "target": "app", "ms": 80},
+        {"type": "latency", "target": "app", "ms": 160},
+        {"type": "latency", "target": "app", "ms": 240},
+        {"type": "latency", "target": "edge", "ms": 60},
+        {"type": "latency", "target": "edge", "ms": 120}
+      ],
+      "gate": {
+        "timeout_s": 12,
+        "interval_s": 0.4,
+        "checks": [
+          {"target": "app",  "expect_status": 200, "max_latency_ms": 600, "probes": 2},
+          {"target": "edge", "expect_status": 200, "max_latency_ms": 800, "probes": 2}
+        ]
+      }
+    },
+    {
+      "name": "c2_process_churn",
+      "actions": [
+        {"type": "process_pause", "target": "db"},
+        {"type": "process_resume", "target": "db"},
+        {"type": "process_stop", "target": "db"},
+        {"type": "process_start", "target": "db"}
+      ],
+      "gate": {
+        "timeout_s": 12,
+        "interval_s": 0.4,
+        "checks": [
+          {"target": "db",   "expect_status": 200, "probes": 2},
+          {"target": "app",  "expect_status": 200, "probes": 2},
+          {"target": "edge", "expect_status": 200, "probes": 2}
+        ]
+      }
+    }
+  ]
+}

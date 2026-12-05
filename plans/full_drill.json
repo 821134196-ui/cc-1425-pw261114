@@ -1,0 +1,71 @@
+{
+  "name": "full_drill",
+  "run_dir": "runs/full_drill",
+  "rollback_strategy": "unified",
+  "services": [
+    {"name": "db",   "port": 18101, "deps": []},
+    {"name": "app",  "port": 18102, "deps": ["db"]},
+    {"name": "edge", "port": 18103, "deps": ["app"]}
+  ],
+  "phases": [
+    {
+      "name": "p1_db_latency",
+      "actions": [
+        {"type": "latency", "target": "db", "ms": 120}
+      ],
+      "gate": {
+        "timeout_s": 15,
+        "interval_s": 0.5,
+        "checks": [
+          {"target": "db",   "expect_status": 200, "max_latency_ms": 400, "probes": 2},
+          {"target": "app",  "expect_status": 200, "max_latency_ms": 600, "probes": 2},
+          {"target": "edge", "expect_status": 200, "max_latency_ms": 800, "probes": 2}
+        ]
+      }
+    },
+    {
+      "name": "p2_app_latency_chain",
+      "actions": [
+        {"type": "latency", "target": "app", "ms": 150}
+      ],
+      "gate": {
+        "timeout_s": 15,
+        "interval_s": 0.5,
+        "checks": [
+          {"target": "app",  "expect_status": 200, "max_latency_ms": 500, "probes": 2},
+          {"target": "edge", "expect_status": 200, "max_latency_ms": 900, "probes": 2}
+        ]
+      }
+    },
+    {
+      "name": "p3_app_paused",
+      "actions": [
+        {"type": "process_pause", "target": "app"}
+      ],
+      "gate": {
+        "timeout_s": 20,
+        "interval_s": 0.5,
+        "checks": [
+          {"target": "app",  "expect_status": 0, "probes": 1, "timeout_s": 1.5},
+          {"target": "edge", "expect_status": 503, "probes": 2}
+        ]
+      }
+    },
+    {
+      "name": "p4_app_resumed_db_stopped",
+      "actions": [
+        {"type": "process_resume", "target": "app"},
+        {"type": "process_stop", "target": "db"}
+      ],
+      "gate": {
+        "timeout_s": 10,
+        "interval_s": 0.5,
+        "checks": [
+          {"target": "app",  "expect_status": 503, "probes": 2},
+          {"target": "db",   "expect_status": 0,   "probes": 1, "timeout_s": 1.5},
+          {"target": "edge", "expect_status": 503, "probes": 2}
+        ]
+      }
+    }
+  ]
+}
